@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#040711">
+<title>东海龙珠 · 2.5D推币机</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud">
+  <header id="topbar">
+    <div class="brand">
+      <div class="seal">龍</div>
+      <div class="brand-text"><b>东海龙珠</b><small>DRAGON PEARL</small></div>
+    </div>
+    <div class="top-actions">
+      <button id="btnSound" class="icon-btn" aria-label="声音">♪</button>
+      <button id="btnHelp" class="icon-btn" aria-label="玩法">?</button>
+    </div>
+  </header>
+
+  <div id="status">
+    <div class="stat pearl-stat">
+      <span class="stat-ico">◉</span>
+      <div><small>已用币</small><b id="statCoins">0</b></div>
+    </div>
+    <div class="stat ticket-stat">
+      <span class="stat-ico">▤</span>
+      <div><small>得票</small><b id="statTickets">0</b></div>
+    </div>
+  </div>
+
+  <div id="colorRow">
+    <div class="color-chip blue"><i></i><span>蓝孔</span><b id="lvBlue">0</b></div>
+    <div class="color-chip purple"><i></i><span>紫孔</span><b id="lvPurple">0</b></div>
+    <div class="color-chip yellow"><i></i><span>黄孔</span><b id="lvYellow">0</b></div>
+    <div id="tableCount" class="table-chip">盘面龙珠 <b>0</b></div>
+  </div>
+
+  <div id="floatLayer"></div>
+
+  <div id="bottom">
+    <div id="controls">
+      <div class="score-screen">
+        <div><span>消耗币数</span><b id="screenCoins">0</b></div>
+        <div><span>获得彩票</span><b id="screenTickets">0</b></div>
+      </div>
+      <button id="fire" class="fire-btn">
+        <span class="fire-ring"></span>
+        <span class="fire-label">发 射</span>
+        <span class="fire-cost">−1 币 · 1 珠</span>
+      </button>
+      <div class="mascot-slot">
+        <div id="mascotBubble" class="mascot-bubble"></div>
+        <div id="mascotAvatar" class="mascot-avatar"><img src="mascot.png" alt="看板娘"></div>
+      </div>
+    </div>
+    <div id="utils">
+      <button id="auto" class="util-btn auto-btn"><span class="auto-dot"></span>自动连发 <b>关</b></button>
+    </div>
+  </div>
+</div>
+
+<div id="startScreen">
+  <div class="start-bg"></div>
+  <div class="start-inner">
+    <div class="start-emblem">
+      <div class="ring r1"></div><div class="ring r2"></div>
+      <div class="orb"><span>龍</span></div>
+    </div>
+    <p class="start-kicker">東海龍宮 · 立體推幣</p>
+    <h1>东海龙珠</h1>
+    <p class="start-sub">攒龙珠 · 等派对 · 冲最高倍率</p>
+    <div class="start-tips">
+      <div><b>01</b><span>看准滑槽<br>定时发射</span></div>
+      <div><b>02</b><span>九孔落点<br>珍珠或龙珠</span></div>
+      <div><b>03</b><span>5 灯派对<br>滑槽锁定</span></div>
+    </div>
+    <button id="startBtn" class="start-btn">开始游戏</button>
+    <p class="start-note">1 币 1 珠 · 只计用币与得票 · 低内存</p>
+  </div>
+</div>
+
+<div id="helpModal" class="modal hidden">
+  <div class="modal-card">
+    <button id="closeHelp" class="modal-close">×</button>
+    <h2>玩法说明</h2>
+    <div class="help-step"><b>① 1 币 = 1 珠</b><p>每次发射自动投入 1 币并获得 1 颗珍珠。游戏只统计「已用币」和「得票」，不显示剩余珍珠或额外总分。按住发射可连续射击。</p></div>
+    <div class="help-step"><b>② 滑槽与九孔</b><p>出口下方两条滑槽以定速在 −30° 到 +30° 间摆动，滑槽角度决定珍珠落点。下方九孔从左到右是：无、珍珠、彩票、珍珠、龙珠、珍珠、彩票、珍珠、无。珍珠 / 彩票孔会点亮对应灯，龙珠孔直接放一颗龙珠到推盘，无孔则落一颗珍珠到推盘。</p></div>
+    <div class="help-step"><b>③ 派对时间</b><p>同一组 5 盏灯全亮，进入固定 10 秒派对。派对开始时右侧三颗派对灯全亮、普通奖励灯全部熄灭；两条滑槽锁定在正中 0°，盘面龙珠被向前推动。派对内每颗龙珠计分时按对应派对灯票数（50 / 100 / 80）出票。派对发射同样扣 1 币。</p></div>
+    <div class="help-step"><b>④ 龙珠进转盘</b><p>推板把龙珠和珍珠推向台沿。龙珠掉落即进入右侧六孔转奖盘；蓝 / 黄 / 紫孔倍率各不相同：蓝最低、黄居中、紫最高。转盘顺时针转动，孔转到正上方时计分出票。右侧 3×7 奖励灯：第 1 行是派对奖励灯；第 2~7 行是平时奖励灯。平时每落一颗对应颜色龙珠，从 2~7 行最下方点亮一颗暗灯并按灯内数字出票；6 颗全亮后，再中该颜色会熄灭该颜色所有灯并从最下方重新开始。派对开始时三颗派对灯全亮、普通灯全部熄灭；派对内每次龙珠计分，按对应 50 / 100 / 80 出票。派对发射同样扣 1 币。</p></div>
+    <button id="helpOk" class="modal-ok">知道了</button>
+  </div>
+</div>
+
+<div id="resultBanner" class="hidden">
+  <span class="rb-kicker">RESULT</span>
+  <strong id="rbTitle">蓝龙</strong>
+  <p id="rbSub">+30 彩票</p>
+</div>
+
+<div id="rotateHint" class="hidden">请保持竖屏游玩</div>
+
+<script src="game.js"></script>
+</body>
+</html>
