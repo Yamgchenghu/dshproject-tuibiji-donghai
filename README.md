@@ -44,3 +44,9 @@
 - 奖励珍珠/龙珠的出生点固定在挡板根部/推币区上沿，不再跟随推板前后移动；奖励仍按左→右、右→左的加速度进入。
 
 - 游戏中奖励龙珠刷新时，横向位置随机落在推币区右侧 2/3；初始盘面摆放不套用该规则。
+
+## 发布
+
+- APK Release：https://github.com/Yamgchenghu/dshproject-tuibiji-donghai/releases
+- HTML / GitHub Pages：https://yamgchenghu.github.io/dshproject-tuibiji-donghai/
+- License：MIT
