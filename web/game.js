@@ -97,6 +97,7 @@ const state = {
   resultTimer: 0,
   seedInfo: null,
   online: false,
+  remote: false,
   localPlayer: 0,
   players: [{ id: 0, color: 'red', coinsLeft: 60, coinsSpent: 0, tickets: 0, shotTimes: [] }],
   roundEnd: 0,
@@ -816,6 +817,7 @@ for (let r = 0; r < 6; r++) {
 const FIRE_DELAY_MS = 100;
 function shoot() {
   if (!state.started || state.paused) return;
+  if (state.remote) { if (window.DSH_NET && window.DSH_NET.fire) window.DSH_NET.fire(); return; }
   if (!state.online) {
     if (state.pendingShot || nowMs() < state.nextShot) return;
     state.pendingShot = true;
@@ -2858,7 +2860,7 @@ function frame(now) {
   if (!isFinite(dt) || dt < 0) dt = 0;
   dt = Math.min(dt, 0.05);
 
-  if (state.started && !state.paused) {
+  if (state.started && !state.paused && !state.remote) {
     updatePusher(dt);
     updateTable(dt);
     updatePegBoard(dt);
@@ -2896,12 +2898,67 @@ if (__onlineN >= 2 && __onlineN <= 4) {
   seedOnline(__onlineN);
   if (new URLSearchParams(location.search).get('autostart') === '1') setTimeout(() => startGame(), 60);
 }
+state.remote = new URLSearchParams(location.search).get('net') === 'client';
 initDiscHoles();
 refreshUI();
 requestAnimationFrame(frame);
 
+function snapshotState() {
+  const ball = (b) => ({ kind: b.kind, x: b.x, z: b.z, air: b.air, owner: b.owner || 0, variant: b.variant || 0, r: b.r, mass: b.mass, alive: b.alive !== false });
+  return {
+    tableBalls: state.tableBalls.map(ball),
+    pegBalls: state.pegBalls.map(b => ({ u: b.u, v: b.v, vu: b.vu, vv: b.vv, owner: b.owner || 0, onRail: !!b.onRail, railT: b.railT || 0, r: b.r, life: b.life })),
+    chuteBalls: state.chuteBalls.map(c => ({ kind: c.kind, owner: c.owner || 0, pearlBonus: c.pearlBonus, variant: c.variant, t: c.t, dur: c.dur })),
+    discSliders: state.discSliders.map(b => ({ kind: b.kind, x: b.x, z: b.z, vx: b.vx, vz: b.vz, r: b.r, owner: b.owner || 0, state: b.state, fric: b.fric })),
+    holes: state.discHoles.map(h => ({ color: h.color, base: h.base, occupied: h.occupied, reserved: h.reserved, ball: h.ball ? { kind: h.ball.kind, owner: h.ball.owner || 0, variant: h.ball.variant, color: h.ball.color } : null })),
+    plateFront: state.plateFront,
+    slotAngle: state.slotAngle,
+    party: state.party,
+    partyEnd: state.partyEnd,
+    roundEnd: state.roundEnd,
+    roundNo: state.roundNo,
+    lamps: state.lamps,
+    color: state.color,
+    partyLamp: state.partyLamp,
+    players: state.players,
+    ticketsRemaining: state.ticketsRemaining,
+    coinsSpent: state.coinsSpent,
+    tickets: state.tickets
+  };
+}
+function applySnapshot(s) {
+  if (!s) return;
+  state.tableBalls = (s.tableBalls || []).map(b => ({ ...b, born: nowMs(), pushT: 0, pushX: 0 }));
+  state.pegBalls = (s.pegBalls || []).map(b => ({ ...b, spark: 0, minV: b.v, stallT: 0 }));
+  state.chuteBalls = (s.chuteBalls || []).map(c => ({ ...c, sx: 0, sy: 0, mx: 0, my: 0, ex: 0, ey: 0 }));
+  state.discSliders = (s.discSliders || []).map(b => ({ ...b, hole: null, attractT: 0 }));
+  state.discHoles = (s.holes || []).map(h => {
+    const hole = { color: h.color, base: h.base, occupied: h.occupied, reserved: h.reserved, ball: null };
+    if (h.ball) {
+      hole.ball = { ...h.ball, hole, scored: false, t: 0 };
+    }
+    return hole;
+  });
+  state.discBalls = state.discHoles.filter(h => h.ball).map(h => h.ball);
+  state.plateFront = s.plateFront;
+  state.slotAngle = s.slotAngle;
+  state.party = s.party;
+  state.partyEnd = s.partyEnd;
+  state.roundEnd = s.roundEnd;
+  state.roundNo = s.roundNo;
+  state.lamps = s.lamps;
+  state.color = s.color;
+  state.partyLamp = s.partyLamp;
+  state.players = s.players;
+  state.ticketsRemaining = s.ticketsRemaining;
+  state.coinsSpent = s.coinsSpent;
+  state.tickets = s.tickets;
+}
+
 window.game = {
   state,
+  snapshotState,
+  applySnapshot,
   start: startGame,
   shoot,
   insertCoin,
