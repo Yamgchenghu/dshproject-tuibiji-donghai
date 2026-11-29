@@ -32,7 +32,7 @@ const el = {
   statCoins: $('statCoins'), statTickets: $('statTickets'),
   lvBlue: $('lvBlue'), lvYellow: $('lvYellow'), lvPurple: $('lvPurple'), tableCount: $('tableCount'),
   fire: $('fire'), coin: $('coin'), auto: $('auto'),
-  screenCoins: $('screenCoins'), screenTickets: $('screenTickets'),
+  screenCoins: $('screenCoins'), screenTickets: $('screenTickets'), onlineScores: $('onlineScores'),
   startScreen: $('startScreen'), startBtn: $('startBtn'),
   helpModal: $('helpModal'), btnHelp: $('btnHelp'), closeHelp: $('closeHelp'), helpOk: $('helpOk'),
   btnSound: $('btnSound'), mascotBubble: $('mascotBubble'), mascotAvatar: $('mascotAvatar'), floats: $('floatLayer'),
@@ -2711,6 +2711,28 @@ function updateHUD(now) {
   setText(el.lvBlue, '×' + (state.party ? PARTY_VALUE.blue : NORMAL_LADDER.blue[state.color.blue % 6]));
   setText(el.lvPurple, '×' + (state.party ? PARTY_VALUE.purple : NORMAL_LADDER.purple[state.color.purple % 6]));
   setText(el.lvYellow, '×' + (state.party ? PARTY_VALUE.yellow : NORMAL_LADDER.yellow[state.color.yellow % 6]));
+  if (el.onlineScores) {
+    if (state.online) {
+      el.onlineScores.classList.remove('hidden');
+      if (el.onlineScores.children.length !== state.players.length) {
+        el.onlineScores.innerHTML = '';
+        const cols = ['#ff5866', '#4b8dff', '#35d97a', '#ffd84d'];
+        state.players.forEach((p, i) => {
+          const d = document.createElement('div');
+          d.className = 'online-score' + (i === state.localPlayer ? ' self' : '');
+          d.innerHTML = '<span class="sdot" style="background:' + (cols[i] || '#fff') + '"></span><span class="sc"><span>P' + (i + 1) + ' 币 <b></b></span><span>票 <b></b></span></span>';
+          el.onlineScores.appendChild(d);
+        });
+      }
+      [...el.onlineScores.children].forEach((d, i) => {
+        const p = state.players[i]; if (!p) return;
+        d.classList.toggle('self', i === state.localPlayer);
+        const bs = d.querySelectorAll('b');
+        if (bs[0]) bs[0].textContent = p.coinsLeft;
+        if (bs[1]) bs[1].textContent = p.tickets;
+      });
+    } else el.onlineScores.classList.add('hidden');
+  }
   let dragons = 0;
   for (const b of state.tableBalls) if (b.kind === 'dragon' || b.kind === 'bigDragon') dragons++;
   setText(el.tableCount, '盘面龙珠 ' + dragons);
