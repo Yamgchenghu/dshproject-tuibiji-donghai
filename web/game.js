@@ -869,6 +869,28 @@ function fireNow() {
   updateHUD(now);
 }
 
+function launchForOwner(owner) {
+  if (!state.online || state.paused) return;
+  const now = nowMs();
+  const p = state.players[owner];
+  if (!p || p.coinsLeft <= 0) return;
+  p.shotTimes = p.shotTimes.filter(t => now - t < 1000);
+  if (p.shotTimes.length >= 2) return;
+  if (state.pegBalls.length >= 10) return;
+  p.shotTimes.push(now);
+  p.coinsLeft--;
+  p.coinsSpent++;
+  if (owner === state.localPlayer) state.coinsSpent = p.coinsSpent;
+  state.shots++;
+  const angle = state.party ? 0 : state.slotAngle;
+  state.pegBalls.push({
+    u: 0, v: 2.80, vu: 0, vv: 0, onRail: true, railT: 0, railAngle: angle, owner,
+    r: 0.068, life: 0, spark: 0, minV: 2.80, stallT: 0
+  });
+  sound.init(); sound.fire();
+  updateHUD(now);
+}
+
 function updatePegBoard(dt) {
   const wall = L.board.w / 2 - 0.1;
   const steps = 2, sdt = dt / steps;
@@ -2951,14 +2973,16 @@ function applySnapshot(s) {
   state.partyLamp = s.partyLamp;
   state.players = s.players;
   state.ticketsRemaining = s.ticketsRemaining;
-  state.coinsSpent = s.coinsSpent;
-  state.tickets = s.tickets;
+  const lp = state.localPlayer || 0;
+  if (state.players[lp]) { state.coinsSpent = state.players[lp].coinsSpent; state.tickets = state.players[lp].tickets; }
+  else { state.coinsSpent = s.coinsSpent; state.tickets = s.tickets; }
 }
 
 window.game = {
   state,
   snapshotState,
   applySnapshot,
+  launchForOwner,
   start: startGame,
   shoot,
   insertCoin,

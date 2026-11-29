@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:'/root/.cache/ms-playwright/chromium-1254/chrome-linux-arm64/chrome'});
+ const host=await browser.newPage({viewport:{width:393,height:873},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+ const client=await browser.newPage({viewport:{width:393,height:873},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+ const errors=[]; host.on('pageerror',e=>errors.push('host '+e.message)); client.on('pageerror',e=>errors.push('client '+e.message));
+ await host.goto('http://127.0.0.1:8790/',{waitUntil:'networkidle'});
+ await client.goto('http://127.0.0.1:8790/',{waitUntil:'networkidle'});
+ await host.click('#createLan'); await host.waitForTimeout(300);
+ const code=(await host.locator('#lanRoom').textContent()).replace(/[^\d]/g,'');
+ await client.fill('#roomInput',code); await client.click('#joinLan'); await client.waitForTimeout(400);
+ await host.click('#startLan'); await host.waitForTimeout(1500);
+ const hs=await host.evaluate(()=>({url:location.href,online:window.game.state.online,remote:window.game.state.remote,table:window.game.state.tableBalls.length,players:window.game.state.players.length,coins:window.game.state.players.map(p=>p.coinsLeft)}));
+ const cs=await client.evaluate(()=>({url:location.href,online:window.game.state.online,remote:window.game.state.remote,table:window.game.state.tableBalls.length,players:window.game.state.players.length,coins:window.game.state.players.map(p=>p.coinsLeft),self:window.game.state.localPlayer}));
+ await client.evaluate(()=>window.game.shoot());
+ await client.waitForTimeout(500);
+ const hs2=await host.evaluate(()=>({coins:window.game.state.players.map(p=>p.coinsLeft),pegs:window.game.state.pegBalls.map(b=>b.owner)}));
+ const cs2=await client.evaluate(()=>({coins:window.game.state.players.map(p=>p.coinsLeft),pegs:window.game.state.pegBalls.map(b=>b.owner)}));
+ await host.screenshot({path:'/root/workspace/donghai-longzhu/shots/e2e-host.png'});
+ await client.screenshot({path:'/root/workspace/donghai-longzhu/shots/e2e-client.png'});
+ console.log({code,hs,cs,hs2,cs2,errors});
+ await browser.close();
+})();

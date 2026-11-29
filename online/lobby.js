@@ -48,6 +48,8 @@
   // ---------- LAN ----------
   let ws = null;
   let lanSelf = null;
+  let lanRoom = null;
+  let lanPlayers = [];
   function ensureWs() {
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -58,10 +60,17 @@
       ws.onmessage = (ev) => {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
         if (m.t === 'room') {
-          lanSelf = m.selfId;
+          lanSelf = m.selfId; lanRoom = m.room; lanPlayers = m.players;
           $('lanRoom').textContent = '房间码 ' + m.room;
           $('lanStatus').textContent = m.players.length + '/4 人 · ' + (m.players.length < 2 ? '等其他人加入' : '可以开始');
           renderPlayers($('lanPlayers'), m.players);
+          const self = m.players.find(p => p.id === m.selfId);
+          $('startLan').disabled = !(self && self.host && m.players.length >= 2);
+        } else if (m.t === 'start') {
+          const idx = m.players.findIndex(p => p.id === lanSelf);
+          const self = m.players.find(p => p.id === lanSelf);
+          const role = self && self.host ? 'host' : 'client';
+          location.href = '/game/index.html?online=' + m.players.length + '&autostart=1&net=' + role + '&room=' + encodeURIComponent(m.room) + '&id=' + encodeURIComponent(lanSelf) + '&me=' + Math.max(0, idx);
         } else if (m.t === 'error') {
           $('lanStatus').textContent = m.message;
         }
@@ -76,6 +85,9 @@
       $('lanStatus').textContent = '已请求创建房间…';
       if ($('hotspotToggle').checked) $('lanStatus').textContent = '已请求创建房间；无网热点需房主 APK 支持';
     } catch (e) { $('lanStatus').textContent = e.message; }
+  };
+  $('startLan').onclick = () => {
+    if (ws && ws.readyState === 1 && lanRoom) ws.send(JSON.stringify({ t: 'start', room: lanRoom }));
   };
   $('joinLan').onclick = async () => {
     const room = $('roomInput').value.trim();
