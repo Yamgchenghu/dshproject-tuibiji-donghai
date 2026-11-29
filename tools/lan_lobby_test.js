@@ -1,0 +1,21 @@
+const { chromium } = require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:'/root/.cache/ms-playwright/chromium-1254/chrome-linux-arm64/chrome'});
+ const p1=await browser.newPage({viewport:{width:393,height:873},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+ const p2=await browser.newPage({viewport:{width:393,height:873},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+ const errors=[]; p1.on('pageerror',e=>errors.push('p1 '+e.message)); p2.on('pageerror',e=>errors.push('p2 '+e.message));
+ await p1.goto('http://127.0.0.1:8787/',{waitUntil:'networkidle'});
+ await p2.goto('http://127.0.0.1:8787/',{waitUntil:'networkidle'});
+ await p1.click('#createLan');
+ await p1.waitForTimeout(300);
+ const room=await p1.locator('#lanRoom').textContent();
+ const code=room.replace(/[^\d]/g,'');
+ await p2.fill('#roomInput',code);
+ await p2.click('#joinLan');
+ await p1.waitForTimeout(400);
+ const info1=await p1.evaluate(()=>({room:document.querySelector('#lanRoom').textContent,status:document.querySelector('#lanStatus').textContent,players:[...document.querySelectorAll('#lanPlayers li')].map(x=>x.textContent)}));
+ const info2=await p2.evaluate(()=>({room:document.querySelector('#lanRoom').textContent,status:document.querySelector('#lanStatus').textContent,players:[...document.querySelectorAll('#lanPlayers li')].map(x=>x.textContent)}));
+ await p1.screenshot({path:'/root/workspace/donghai-longzhu/shots/lobby-lan.png'});
+ console.log({code,info1,info2,errors});
+ await browser.close();
+})();

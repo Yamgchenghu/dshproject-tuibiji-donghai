@@ -1,0 +1,27 @@
+:root{--bg:#06141c;--panel:#0a1e29;--gold:#e8bb62;--cyan:#5ff3ff;--text:#eaffff;--muted:#7e9aa1}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 20%,#0b2a36,#031018 70%);color:var(--text);font-family:system-ui,sans-serif}
+body{display:flex;justify-content:center;padding:18px}
+.wrap{width:100%;max-width:440px}
+h1{font-size:25px;margin:4px 0 2px;color:#ffe4a6;letter-spacing:2px}
+.sub{font-size:11px;color:var(--muted);margin-bottom:14px}
+.card{background:linear-gradient(160deg,rgba(12,36,47,.96),rgba(5,16,23,.98));border:1px solid rgba(95,243,255,.18);border-radius:14px;padding:13px;margin-bottom:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.card h2{font-size:14px;margin:0 0 8px;color:var(--gold);letter-spacing:1px}
+.row{display:flex;gap:7px;margin:8px 0;flex-wrap:wrap}
+button{font:inherit;border:0;border-radius:9px;padding:9px 12px;color:#1c0d02;background:linear-gradient(180deg,#f7d98c,#d99b37);font-weight:700;cursor:pointer}
+button.ghost{background:rgba(95,243,255,.08);color:#bff;border:1px solid rgba(95,243,255,.3)}
+button:disabled{opacity:.4;cursor:default}
+input{flex:1;min-width:0;background:#041016;border:1px solid rgba(95,243,255,.25);border-radius:9px;color:#eaffff;padding:9px 10px;font:inherit}
+.colors{display:flex;gap:8px;margin:8px 0}
+.color{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+.color.sel{border-color:#fff;box-shadow:0 0 12px currentColor}
+.color[data-c=red]{background:#ff5866;color:#ff5866}.color[data-c=blue]{background:#4b8dff;color:#4b8dff}.color[data-c=green]{background:#35d97a;color:#35d97a}.color[data-c=yellow]{background:#ffd84d;color:#ffd84d}
+.hint{font-size:10px;line-height:1.5;color:var(--muted)}
+.status{font-size:11px;color:#9fd;min-height:16px;margin:6px 0}
+.players{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:5px}
+.players li{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.03);padding:6px 8px;border-radius:8px;font-size:12px}
+.dot{width:12px;height:12px;border-radius:50%}
+.room{font:700 18px ui-monospace,monospace;color:#ffe4a6;letter-spacing:3px}
+.badge{font-size:9px;background:rgba(232,187,98,.15);color:#f5d38b;border:1px solid rgba(232,187,98,.3);padding:2px 6px;border-radius:10px;margin-left:auto}
+.toggle{display:flex;align-items:center;gap:8px;font-size:11px;color:#bcd}
+.toggle input{width:auto}

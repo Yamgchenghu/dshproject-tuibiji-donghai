@@ -1,0 +1,25 @@
+{
+  "name": "donghai-longzhu",
+  "version": "1.0.0",
+  "description": "纯 Canvas 2D（无 WebGL），低内存，离线运行。源码版本 v1.2.8。",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yamgchenghu/dshproject-tuibiji-donghai.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Yamgchenghu/dshproject-tuibiji-donghai/issues"
+  },
+  "homepage": "https://github.com/Yamgchenghu/dshproject-tuibiji-donghai#readme",
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "ws": "^8.23.1"
+  }
+}
