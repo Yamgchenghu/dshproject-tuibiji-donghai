@@ -4,6 +4,7 @@
     ['green', '#35d97a', '绿'], ['yellow', '#ffd84d', '黄']
   ];
   const $ = (id) => document.getElementById(id);
+  const gameUrl = location.protocol === 'file:' ? '../web/index.html' : '/game/index.html';
   const __q = new URLSearchParams(location.search);
   const __peer = { host: '0.peerjs.com', port: 443, secure: true, path: '/' };
   if (__q.get('peerhost')) { __peer.host = __q.get('peerhost'); __peer.port = Number(__q.get('peerport') || 9000); __peer.secure = __peer.port === 443; __peer.path = __q.get('peerpath') || '/'; }
@@ -30,6 +31,10 @@
   }
   window.onHotspotReady = (o) => { $('lanStatus').textContent = '热点 ' + o.ssid + ' 密码 ' + o.password; };
   window.onHotspotError = (e) => { $('lanStatus').textContent = e; };
+  if (location.protocol === 'file:') {
+    $('createLan').disabled = true; $('joinLan').disabled = true;
+    $('lanStatus').textContent = '当前 Android 包为 PeerJS 联机版；局域网房主服务待接入';
+  }
   const lanColor = makeColors($('lanColors'), () => {});
   const peerColor = makeColors($('peerColors'), () => {});
 
@@ -150,7 +155,7 @@
     if (!peerHost || peerPlayers.length < 2) return;
     const msg = { t: 'start', room: peerRoom, players: peerPlayers };
     for (const c of peerConns.values()) if (c.open) c.send(msg);
-    location.href = '/game/index.html?online=' + peerPlayers.length + '&autostart=1&net=peerhost&room=' + encodeURIComponent(peerRoom) + '&me=0' + peerQuery();
+    location.href = gameUrl + '?online=' + peerPlayers.length + '&autostart=1&net=peerhost&room=' + encodeURIComponent(peerRoom) + '&me=0' + peerQuery();
   };
   $('joinPeer').onclick = () => {
     const code = $('peerRoomInput').value.trim();
@@ -168,7 +173,7 @@
         if (d.t === 'room') { peerPlayers = d.players || peerPlayers; peerRoomRender(); }
         if (d.t === 'start') {
           const idx = (d.players || []).findIndex(p => p.id === peer.id);
-          location.href = '/game/index.html?online=' + d.players.length + '&autostart=1&net=peerclient&room=' + encodeURIComponent(d.room) + '&me=' + Math.max(0, idx) + peerQuery();
+          location.href = gameUrl + '?online=' + d.players.length + '&autostart=1&net=peerclient&room=' + encodeURIComponent(d.room) + '&me=' + Math.max(0, idx) + peerQuery();
         }
       });
       peerConn.on('close', () => peerStatus('与房主断开'));

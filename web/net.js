@@ -45,7 +45,7 @@
   function loadPeer(cb) {
     if (window.Peer) return cb();
     const s = document.createElement('script');
-    s.src = '/vendor/peerjs.min.js';
+    s.src = location.protocol === 'file:' ? '../online/vendor/peerjs.min.js' : '/vendor/peerjs.min.js';
     s.onload = cb;
     s.onerror = () => console.error('PeerJS load failed');
     document.head.appendChild(s);

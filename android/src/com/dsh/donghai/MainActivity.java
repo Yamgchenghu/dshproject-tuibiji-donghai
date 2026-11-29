@@ -57,7 +57,9 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebViewClient(new WebViewClient());
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        String start = "file:///android_asset/index.html";
+        try { getAssets().open("online.mode").close(); start = "file:///android_asset/online/index.html"; } catch (Exception ignored) {}
+        web.loadUrl(start);
     }
 
     private void hideSystemUi() {
