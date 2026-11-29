@@ -99,51 +99,48 @@
   };
 
   // ---------- PeerJS ----------
-  let peer = null, peerConn = null, peerHost = false, peerRoom = '', peerSelf = null;
-  let peerPlayers = [];
+  let peer = null, peerConn = null, peerHost = false, peerRoom = '', peerPlayers = [];
+  const peerConns = new Map();
   function peerStatus(s) { $('peerStatus').textContent = s; }
   function peerRoomRender() {
     $('peerRoom').textContent = peerRoom ? '房间码 ' + peerRoom : '';
     renderPlayers($('peerPlayers'), peerPlayers);
     if (peerPlayers.length) $('peerStatus').textContent = peerPlayers.length + '/4 人 · ' + (peerPlayers.length < 2 ? '等其他人加入' : '可以开始');
+    $('startPeer').disabled = !(peerHost && peerPlayers.length >= 2);
   }
-  function hostInit(code) {
+  function hostPeer(code) {
     if (!window.Peer) { peerStatus('PeerJS 未加载'); return; }
     peer = new Peer('dsh-tuibi-' + code, { debug: 0 });
-    peer.on('open', () => { peerStatus('房间已创建，等待加入'); });
+    peer.on('open', () => peerStatus('公网房间已创建，等待加入'));
+    peer.on('error', (e) => peerStatus('PeerJS: ' + (e.type || e.message)));
     peer.on('connection', (conn) => {
       conn.on('data', (d) => {
-        if (d && d.t === 'join') {
+        if (!d) return;
+        if (d.t === 'join') {
+          if (peerPlayers.some(p => p.id === conn.peer)) return;
           const used = new Set(peerPlayers.map(p => p.color));
-          let color = d.color;
-          if (used.has(color)) color = COLORS.map(c => c[0]).find(c => !used.has(c)) || color;
-          const p = { id: conn.peer, color, hex: COLORS.find(c => c[0] === color)[1], host: false };
-          peerPlayers.push(p);
-          conn.send({ t: 'room', room: peerRoom, selfId: conn.peer, players: peerPlayers });
-          peer.status = p;
+          const color = used.has(d.color) ? (COLORS.map(c => c[0]).find(c => !used.has(c)) || d.color) : d.color;
+          peerPlayers.push({ id: conn.peer, color, hex: COLORS.find(c => c[0] === color)[1], host: false });
+          peerConns.set(conn.peer, conn);
+          const msg = { t: 'room', room: peerRoom, selfId: conn.peer, players: peerPlayers };
+          for (const c of peerConns.values()) if (c.open) c.send(msg);
+          peerRoomRender();
         }
       });
-      conn.on('open', () => {
-        if (!peerPlayers.some(p => p.id === conn.peer)) {
-          peerPlayers.push({ id: conn.peer, color: 'blue', hex: '#4b8dff', host: false });
-        }
-        peerRoomRender();
-      });
-      conn.on('close', () => {
-        peerPlayers = peerPlayers.filter(p => p.id !== conn.peer);
-        peerRoomRender();
-      });
+      conn.on('close', () => { peerPlayers = peerPlayers.filter(p => p.id !== conn.peer); peerConns.delete(conn.peer); peerRoomRender(); });
     });
-    peer.on('error', (e) => peerStatus('PeerJS: ' + (e.type || e.message)));
   }
   $('createPeer').onclick = () => {
-    if (peer) { try { peer.destroy(); } catch {} peer = null; }
-    peerRoom = String(1000 + Math.floor(Math.random() * 9000));
-    peerHost = true;
-    peerSelf = 'host';
+    if (peer) { try { peer.destroy(); } catch {} }
+    peerHost = true; peerRoom = String(1000 + Math.floor(Math.random() * 9000));
     peerPlayers = [{ id: 'host', color: peerColor(), hex: COLORS.find(c => c[0] === peerColor())[1], host: true }];
-    peerRoomRender();
-    hostInit(peerRoom);
+    peerRoomRender(); hostPeer(peerRoom);
+  };
+  $('startPeer').onclick = () => {
+    if (!peerHost || peerPlayers.length < 2) return;
+    const msg = { t: 'start', room: peerRoom, players: peerPlayers };
+    for (const c of peerConns.values()) if (c.open) c.send(msg);
+    location.href = '/game/index.html?online=' + peerPlayers.length + '&autostart=1&net=peerhost&room=' + encodeURIComponent(peerRoom) + '&me=0';
   };
   $('joinPeer').onclick = () => {
     const code = $('peerRoomInput').value.trim();
@@ -152,21 +149,21 @@
     if (peer) { try { peer.destroy(); } catch {} }
     peerRoom = code; peerHost = false;
     peer = new Peer({ debug: 0 });
+    peer.on('error', (e) => peerStatus('PeerJS: ' + (e.type || e.message)));
     peer.on('open', () => {
       peerConn = peer.connect('dsh-tuibi-' + code, { reliable: true });
-      peerConn.on('open', () => {
-        const color = peerColor();
-        peerSelf = peer.id;
-        peerPlayers = [{ id: peer.id, color, hex: COLORS.find(c => c[0] === color)[1], host: false }];
-        peerRoomRender();
-        peerConn.send({ t: 'join', color });
-      });
+      peerConn.on('open', () => { peerConn.send({ t: 'join', color: peerColor() }); });
       peerConn.on('data', (d) => {
-        if (d && d.t === 'room') { peerPlayers = d.players || peerPlayers; peerRoomRender(); }
+        if (!d) return;
+        if (d.t === 'room') { peerPlayers = d.players || peerPlayers; peerRoomRender(); }
+        if (d.t === 'start') {
+          const idx = (d.players || []).findIndex(p => p.id === peer.id);
+          location.href = '/game/index.html?online=' + d.players.length + '&autostart=1&net=peerclient&room=' + encodeURIComponent(d.room) + '&me=' + Math.max(0, idx);
+        }
       });
       peerConn.on('close', () => peerStatus('与房主断开'));
     });
-    peer.on('error', (e) => peerStatus('PeerJS: ' + (e.type || e.message)));
   };
+
   window.__onlineLobby = { lanColor, peerColor };
 })();

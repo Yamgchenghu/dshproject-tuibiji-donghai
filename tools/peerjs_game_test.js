@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:'/root/.cache/ms-playwright/chromium-1254/chrome-linux-arm64/chrome'});
+ const h=await browser.newPage({viewport:{width:393,height:873}}), c=await browser.newPage({viewport:{width:393,height:873}});
+ const errors=[]; h.on('pageerror',e=>errors.push('h '+e.message)); c.on('pageerror',e=>errors.push('c '+e.message));
+ await h.goto('http://127.0.0.1:8790/',{waitUntil:'networkidle'}); await c.goto('http://127.0.0.1:8790/',{waitUntil:'networkidle'});
+ await h.click('#createPeer'); await h.waitForTimeout(1200);
+ const code=(await h.locator('#peerRoom').textContent()).replace(/[^\d]/g,'');
+ await c.fill('#peerRoomInput',code); await c.click('#joinPeer');
+ await h.waitForTimeout(1800);
+ const status=await h.evaluate(()=>({p:document.querySelector('#peerStatus').textContent,players:[...document.querySelectorAll('#peerPlayers li')].map(x=>x.textContent),btn:document.querySelector('#startPeer').disabled}));
+ await h.click('#startPeer'); await h.waitForTimeout(2500);
+ const hs=await h.evaluate(()=>({url:location.href,online:window.game?.state.online,remote:window.game?.state.remote,table:window.game?.state.tableBalls.length,players:window.game?.state.players.length}));
+ const cs=await c.evaluate(()=>({url:location.href,online:window.game?.state.online,remote:window.game?.state.remote,table:window.game?.state.tableBalls.length,self:window.game?.state.localPlayer}));
+ await c.evaluate(()=>window.game&&window.game.shoot());
+ await h.waitForTimeout(800);
+ const h2=await h.evaluate(()=>({coins:window.game?.state.players.map(p=>p.coinsLeft),pegs:window.game?.state.pegBalls.map(b=>b.owner)}));
+ console.log({code,status,hs,cs,h2,errors});
+ await browser.close();
+})();
