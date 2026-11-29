@@ -15,6 +15,8 @@ import android.webkit.WebViewClient;
 import android.net.wifi.WifiManager;
 import android.net.wifi.WifiConfiguration;
 import android.os.Handler;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.os.Looper;
 import org.json.JSONObject;
 
@@ -117,9 +119,31 @@ public class MainActivity extends Activity {
     }
 
     private WifiManager.LocalOnlyHotspotReservation hotspotReservation;
+    private static final int REQ_HOTSPOT = 42;
+    private boolean pendingHotspot = false;
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_HOTSPOT) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                new Bridge().startHotspot();
+            } else if (web != null) {
+                web.evaluateJavascript("window.onHotspotError && window.onHotspotError('需要定位/附近设备权限才能开热点')", null);
+            }
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
     private class Bridge {
         @JavascriptInterface
         public void startHotspot() {
+            if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                pendingHotspot = true;
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_HOTSPOT);
+                return;
+            }
+            startHotspotNow();
+        }
+        private void startHotspotNow() {
             if (Build.VERSION.SDK_INT < 26) {
                 web.evaluateJavascript("window.onHotspotError && window.onHotspotError('Android 8.0+ required')", null);
                 return;
