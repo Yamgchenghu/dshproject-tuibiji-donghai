@@ -98,7 +98,9 @@ const state = {
   seedInfo: null,
   online: false,
   localPlayer: 0,
-  players: [{ id: 0, color: 'red', coinsSpent: 0, tickets: 0 }]
+  players: [{ id: 0, color: 'red', coinsLeft: 60, coinsSpent: 0, tickets: 0, shotTimes: [] }],
+  roundEnd: 0,
+  roundNo: 1
 };
 
 // ------------------------------------------------------------------ layout
@@ -594,11 +596,52 @@ function seedTable() {
   state.activeRow = pLit >= tLit ? 'pearl' : 'ticket';
 }
 
+function resetSharedLamps() {
+  state.party = false;
+  state.partyEnd = 0;
+  state.slotAngle = 0;
+  state.slotDir = -1;
+  state.partyLamp = { blue: false, purple: false, yellow: false };
+  state.color = {
+    blue: Math.floor(Math.random() * 7),
+    purple: Math.floor(Math.random() * 7),
+    yellow: Math.floor(Math.random() * 7)
+  };
+  const pLit = Math.floor(Math.random() * 5);
+  const tLit = Math.floor(Math.random() * 5);
+  state.lamps.pearl = Array.from({ length: 5 }, (_, i) => i < pLit);
+  state.lamps.ticket = Array.from({ length: 5 }, (_, i) => i < tLit);
+  state.activeRow = pLit >= tLit ? 'pearl' : 'ticket';
+}
+function refreshOnlineRound() {
+  const n = state.players.length;
+  seedOnline(n);
+  resetSharedLamps();
+  for (const h of state.discHoles) { h.occupied = false; h.reserved = false; h.ball = null; }
+  state.discBalls = [];
+  state.discSliders = [];
+  state.chuteBalls = [];
+  state.ticketPops = [];
+  state.ticketsRemaining = 0;
+  state.nextPrintAt = 0;
+  state.roundNo++;
+  state.roundEnd = nowMs() + 60000;
+  toast('新一局 · 每人 60 币 / 60 秒', 'gold');
+}
+function updateOnlineRound(now) {
+  if (!state.online || !state.started || state.paused) return;
+  if (!state.roundEnd) { state.roundEnd = now + 60000; return; }
+  const spentAll = state.players.length > 0 && state.players.every(p => p.coinsLeft <= 0);
+  if (now >= state.roundEnd || spentAll) refreshOnlineRound();
+}
+
 function seedOnline(n) {
   state.online = true;
   state.localPlayer = 0;
+  state.roundNo = 1;
+  state.roundEnd = 0;
   state.players = PLAYER_COLORS.slice(0, n).map((c, i) => ({
-    id: i, color: c.key, coinsSpent: 0, tickets: 0
+    id: i, color: c.key, coinsLeft: 60, coinsSpent: 0, tickets: 0, shotTimes: []
   }));
   state.coinsSpent = 0;
   state.tickets = 0;
@@ -772,34 +815,47 @@ for (let r = 0; r < 6; r++) {
 
 const FIRE_DELAY_MS = 100;
 function shoot() {
-  if (!state.started || state.paused || state.pendingShot) return;
-  if (nowMs() < state.nextShot) return;
-  state.pendingShot = true;
+  if (!state.started || state.paused) return;
+  if (!state.online) {
+    if (state.pendingShot || nowMs() < state.nextShot) return;
+    state.pendingShot = true;
+  }
   el.fire.classList.add('charging');
   setTimeout(() => {
-    state.pendingShot = false;
+    if (!state.online) state.pendingShot = false;
     el.fire.classList.remove('charging');
-    fireNow(); // 线下机台：按钮按下约 0.1 秒后才响应
+    fireNow(); // 按钮按下约 0.1 秒后才响应
   }, FIRE_DELAY_MS);
 }
 
 function fireNow() {
   if (!state.started || state.paused) return;
   const now = nowMs();
-  if (now < state.nextShot) return;
-  state.shotTimes = state.shotTimes.filter(t => now - t < 1000);
-  if (state.shotTimes.length >= 2) {
-    if (now - state.lastRateToast > 900) {
-      state.lastRateToast = now;
-      toast('1 秒内最多发射 2 颗珍珠', 'red');
-    }
-    return;
-  }
-  if (state.pegBalls.length >= 10) return;
-  state.shotTimes.push(now);
+  if (!state.online && now < state.nextShot) return;
   const owner = state.online ? state.localPlayer : 0;
-  state.coinsSpent++;
-  if (state.online) state.players[owner].coinsSpent++;
+  if (state.online) {
+    const p = state.players[owner];
+    if (!p || p.coinsLeft <= 0) return;
+    p.shotTimes = p.shotTimes.filter(t => now - t < 1000);
+    if (p.shotTimes.length >= 2) {
+      if (now - state.lastRateToast > 900) { state.lastRateToast = now; toast('每人每秒最多发射 2 颗', 'red'); }
+      return;
+    }
+    if (state.pegBalls.length >= 10) return;
+    p.shotTimes.push(now);
+    p.coinsLeft--;
+    p.coinsSpent++;
+    state.coinsSpent = p.coinsSpent;
+  } else {
+    state.shotTimes = state.shotTimes.filter(t => now - t < 1000);
+    if (state.shotTimes.length >= 2) {
+      if (now - state.lastRateToast > 900) { state.lastRateToast = now; toast('1 秒内最多发射 2 颗珍珠', 'red'); }
+      return;
+    }
+    if (state.pegBalls.length >= 10) return;
+    state.shotTimes.push(now);
+    state.coinsSpent++;
+  }
   state.shots++;
   state.nextShot = now + 100;
   sound.init(); sound.fire(); haptic(6);
@@ -2448,7 +2504,14 @@ function drawFront(now) {
   }
   const jpX = W / 2 - 78, jpY = top + 16;
   drawSevenSeg(ctx, jpX, jpY, 156, 38, state.ticketsRemaining, 5, '#ff6948', '剩余彩票 · REMAIN');
-  drawSevenSeg(ctx, W / 2 + 86, jpY + 3, 44, 32, state.party ? Math.max(0, Math.ceil((state.partyEnd - now) / 1000)) : 0, 2, '#ff8ce1', '派对');
+  let auxVal = 0, auxLabel = '派对';
+  if (state.online && !state.party) {
+    auxVal = state.roundEnd ? Math.max(0, Math.ceil((state.roundEnd - now) / 1000)) : 0;
+    auxLabel = '本轮';
+  } else {
+    auxVal = state.party ? Math.max(0, Math.ceil((state.partyEnd - now) / 1000)) : 0;
+  }
+  drawSevenSeg(ctx, W / 2 + 86, jpY + 3, 44, 32, auxVal, 2, '#ff8ce1', auxLabel);
   // coin slot
   ctx.fillStyle = '#170b04';
   roundRect(ctx, x + 20, top + 26, 30, 20, 5); ctx.fill();
@@ -2662,6 +2725,7 @@ function startGame() {
   state.paused = false;
   state.lastFrame = nowMs();
   state.nextShot = nowMs() + 180;
+  if (state.online) state.roundEnd = nowMs() + 60000;
   el.startScreen.classList.add('hidden');
   updateHUD(nowMs());
   toast('欢迎来到东海龙宫 · 开始投珠', 'gold');
@@ -2802,6 +2866,7 @@ function frame(now) {
     updateChute(dt);
     updateDisc(dt);
     updateParty(now);
+    updateOnlineRound(now);
     updateDispenser(now);
     updateAuto(now);
   } else if (!state.started) {
@@ -2856,18 +2921,20 @@ window.game = {
       startParty('pearl');
     },
     addDragons(n = 3) { spawnDragonBall(n); },
-    feedDisc(color, kind = 'dragon') {
+    feedDisc(color, kind = 'dragon', owner = 0) {
       const hole = state.discHoles.find(h => h.color === color && !h.occupied && !h.reserved) ||
         state.discHoles.find(h => !h.occupied && !h.reserved);
       if (!hole) return false;
       hole.occupied = true;
-      const ball = { kind, pearlBonus: kind !== 'dragon', variant: Math.floor(rand() * 7), hole, t: 0, scored: false, color: hole.color };
+      const ball = { kind, owner, pearlBonus: kind !== 'dragon', variant: Math.floor(rand() * 7), hole, t: 0, scored: false, color: hole.color };
       hole.ball = ball;
       state.discBalls.push(ball);
       return true;
     },
     spawnSlider(kind = 'dragon') { return spawnDiscSlider(kind, kind !== 'dragon', Math.floor(rand() * 7)); },
-    hitColumn(i) { onColumnHit(i, columnU(i), 0.2); },
+    hitColumn(i, owner = 0) { onColumnHit(i, columnU(i), 0.2, owner); },
+    refreshRound() { refreshOnlineRound(); },
+    setPlayer(i) { state.localPlayer = i; const p = state.players[i]; if (p) { state.coinsSpent = p.coinsSpent; state.tickets = p.tickets; } updateHUD(nowMs()); },
     resolveColumn(u) { return resolveColumnIndex(u); },
     snapshot() {
       return {
