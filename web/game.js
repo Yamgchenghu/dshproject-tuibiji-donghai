@@ -95,7 +95,10 @@ const state = {
   cameraShake: 0,
   lastCoinToast: 0,
   resultTimer: 0,
-  seedInfo: null
+  seedInfo: null,
+  online: false,
+  localPlayer: 0,
+  players: [{ id: 0, color: 'red', coinsSpent: 0, tickets: 0 }]
 };
 
 // ------------------------------------------------------------------ layout
@@ -127,6 +130,12 @@ const PARTY_VALUE = { blue: 50, purple: 100, yellow: 80 };
 const COLUMN_TYPES = ['none', 'pearl', 'ticket', 'pearl', 'dragon', 'pearl', 'ticket', 'pearl', 'none'];
 const COLUMN_LABEL = { none: '无', pearl: '珍珠', ticket: '彩票', dragon: '龙珠' };
 const COLUMN_COL = { none: '#628a96', pearl: '#5ff3ff', ticket: '#ff80df', dragon: '#ffc84d' };
+const PLAYER_COLORS = [
+  { key: 'red', name: '红', hex: '#ff5866' },
+  { key: 'blue', name: '蓝', hex: '#4b8dff' },
+  { key: 'green', name: '绿', hex: '#35d97a' },
+  { key: 'yellow', name: '黄', hex: '#ffd84d' }
+];
 const PEARL_ACCEL_MUL = 1.2;
 const PEARL_RAIL_DUR = 0.34 / Math.sqrt(PEARL_ACCEL_MUL);
 const SLOT_MAX = Math.PI / 6;
@@ -384,6 +393,18 @@ function makePearlSprite() {
   return c;
 }
 
+function tintSprite(base, hex) {
+  const c = makeCanvas(base.width, base.height), g = c.getContext('2d');
+  g.drawImage(base, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = hex;
+  g.globalAlpha = 0.48;
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
+  return c;
+}
+
 function makePegSprite() {
   const c = makeCanvas(28, 28), g = c.getContext('2d');
   const grad = g.createRadialGradient(10, 9, 1, 14, 14, 12);
@@ -423,7 +444,9 @@ const sprites = {
   peg: makePegSprite(),
   bulbPearlOn: makeBulbSprite('#5ff3ff', true), bulbPearlOff: makeBulbSprite('#5ff3ff', false),
   bulbTicketOn: makeBulbSprite('#ff80df', true), bulbTicketOff: makeBulbSprite('#ff80df', false),
-  redDot: makeRedDotSprite()
+  redDot: makeRedDotSprite(),
+  ownerPearls: PLAYER_COLORS.map(c => tintSprite(makePearlSprite(), c.hex)),
+  ownerDragons: PLAYER_COLORS.map(c => Array.from({ length: 7 }, (_, i) => tintSprite(makeDragonSprite(i + 1), c.hex)))
 };
 
 // ------------------------------------------------------------------ seven segment
@@ -497,6 +520,7 @@ function addTableBody(kind, x, z, opts = {}) {
     kind,
     x: clamp(x, tableLeftAt(zz) + TABLE_INSET + BODY_R[kind], L.table.x1 - TABLE_INSET - BODY_R[kind]),
     z: zz,
+    owner: opts.owner !== undefined ? opts.owner : 0,
     air: opts.air || 0,
     airVy: opts.airVy || 0,
     vx: opts.vx || 0,
@@ -570,6 +594,57 @@ function seedTable() {
   state.activeRow = pLit >= tLit ? 'pearl' : 'ticket';
 }
 
+function seedOnline(n) {
+  state.online = true;
+  state.localPlayer = 0;
+  state.players = PLAYER_COLORS.slice(0, n).map((c, i) => ({
+    id: i, color: c.key, coinsSpent: 0, tickets: 0
+  }));
+  state.coinsSpent = 0;
+  state.tickets = 0;
+  state.ticketsRemaining = 0;
+  state.shotFalls = [];
+  state.tableBalls = [];
+  state.pegBalls = [];
+  state.chuteBalls = [];
+  state.discBalls = [];
+  state.discSliders = [];
+  const placed = [];
+  function spot(kind) {
+    const rad = BODY_R[kind];
+    for (let tries = 0; tries < 70; tries++) {
+      const z = rr(-1.08, L.table.z1 - rad - 0.04);
+      const x = rr(tableLeftAt(z) + TABLE_INSET + rad, L.table.x1 - TABLE_INSET - rad);
+      let ok = true;
+      for (const p of placed) {
+        if (Math.hypot(x - p.x, z - p.z) < Math.max(0.23, rad + p.r + 0.012)) { ok = false; break; }
+      }
+      if (ok) return { x, z, r: rad };
+    }
+    const z = rr(-1.05, L.table.z1 - rad - 0.04);
+    return { x: rr(tableLeftAt(z) + TABLE_INSET + rad, L.table.x1 - TABLE_INSET - rad), z, r: rad };
+  }
+  // 110 珍珠按人数尽量均分
+  const base = Math.floor(110 / n), rem = 110 % n;
+  for (let owner = 0; owner < n; owner++) {
+    const count = base + (owner < rem ? 1 : 0);
+    for (let i = 0; i < count; i++) {
+      const p = spot('pearl');
+      addTableBody('pearl', p.x, p.z, { owner, vx: rr(-0.02, 0.02), vz: rr(-0.01, 0.01) });
+      placed.push(p);
+    }
+  }
+  // 每人 2 颗同色龙珠
+  for (let owner = 0; owner < n; owner++) {
+    for (let i = 0; i < 2; i++) {
+      const p = spot('dragon');
+      addTableBody('dragon', p.x, p.z, { owner, vx: rr(-0.02, 0.02), vz: rr(-0.01, 0.01) });
+      placed.push(p);
+    }
+  }
+  state.seedInfo = { online: n, pearl: 110, dragon: n * 2, perOwner: [...Array(n)].map((_, owner) => base + (owner < rem ? 1 : 0)) };
+}
+
 function exitTable(b) {
   if (!b.alive) return;
   b.alive = false;
@@ -582,7 +657,7 @@ function exitTable(b) {
     sendToChute(b, true);
     if (rand() < 0.35) toast('珍珠被挤入转奖区！', 'gold');
   } else {
-    addTickets(1, null, true);
+    addTickets(1, null, true, b.owner || 0);
     floatScore('+1 彩票', 'cyan', { x: CX + rr(-20, 20), y: tableFrontY() + 10 });
     sound.drop();
   }
@@ -595,6 +670,7 @@ function sendToChute(b, pearlBonus) {
   if (state.chuteBalls.length >= 28) state.chuteBalls.shift();
   state.chuteBalls.push({
     kind: b.kind,
+    owner: b.owner || 0,
     pearlBonus: !!pearlBonus,
     t: 0,
     dur: 0.48 + rand() * 0.12,
@@ -721,13 +797,15 @@ function fireNow() {
   }
   if (state.pegBalls.length >= 10) return;
   state.shotTimes.push(now);
+  const owner = state.online ? state.localPlayer : 0;
   state.coinsSpent++;
+  if (state.online) state.players[owner].coinsSpent++;
   state.shots++;
   state.nextShot = now + 100;
   sound.init(); sound.fire(); haptic(6);
   const angle = state.party ? 0 : state.slotAngle;
   state.pegBalls.push({
-    u: 0, v: 2.80, vu: 0, vv: 0, onRail: true, railT: 0, railAngle: angle,
+    u: 0, v: 2.80, vu: 0, vv: 0, onRail: true, railT: 0, railAngle: angle, owner,
     r: 0.068, life: 0, spark: 0, minV: 2.80, stallT: 0
   });
   updateHUD(now);
@@ -795,18 +873,18 @@ function updatePegBoard(dt) {
       }
       if (b.v < 0.24 && b.v > -0.2) {
         const idx = resolveColumnIndex(b.u);
-        onColumnHit(idx, b.u, b.v);
+        onColumnHit(idx, b.u, b.v, b.owner);
         state.pegBalls.splice(i, 1);
         continue;
       }
       if (b.v < -0.1) {
-        spawnShotPearlAtBaffle(b.u);
+        spawnShotPearlAtBaffle(b.u, b.owner);
         spawnSparks(boardPoint(b.u, 0.1).x, boardPoint(b.u, 0.1).y, '#8ff4ff', 5);
         state.pegBalls.splice(i, 1);
         continue;
       }
       if (b.life > 5) {
-        spawnShotPearlAtBaffle(b.u);
+        spawnShotPearlAtBaffle(b.u, b.owner);
         state.pegBalls.splice(i, 1);
       }
     }
@@ -922,13 +1000,13 @@ function boardUToTableX(u, z) {
   const t = clamp((u + half) / (2 * half), 0, 1);
   return lerp(tableLeftAt(z) + TABLE_INSET + BODY_R.pearl, L.table.x1 - TABLE_INSET - BODY_R.pearl, t);
 }
-function spawnShotPearlAtBaffle(u) {
+function spawnShotPearlAtBaffle(u, owner = 0) {
   const z = clamp(state.plateFront + BODY_R.pearl + 0.55, L.table.z0 + 0.15, L.table.z1 - 0.3);
   const x = boardUToTableX(u, z);
   const start = boardPoint(u, 0.12);
   const end = project(x, 0.2, z);
   state.shotFalls.push({
-    t: 0, dur: 0.78, x, z,
+    t: 0, dur: 0.78, x, z, owner,
     sx: start.x, sy: start.y - 2,
     ex: end.x, ey: end.y - 2,
     cx: (start.x + end.x) / 2 + (start.x - GRAV.cx) * 0.2,
@@ -936,26 +1014,26 @@ function spawnShotPearlAtBaffle(u) {
   });
   sound.drop();
 }
-function spawnRewardPearls(n) {
+function spawnRewardPearls(n, owner = 0) {
   for (let i = 0; i < n; i++) {
     const b = addTableBody('pearl', L.pusher.x0 + 0.32 + i * 0.1, clamp(L.pusher.retreat + BODY_R.pearl + 0.02, L.table.z0 + 0.15, L.table.z1 - 0.3), {
       air: 0, vx: 0.25, vz: rr(0.06, 0.16),
-      pushX: 2.8, pushT: 0.95
+      pushX: 2.8, pushT: 0.95, owner
     });
     if (!b) break;
   }
   sound.drop();
 }
-function dropPearlToPusher() {
-  spawnRewardPearls(1);
+function dropPearlToPusher(owner = 0) {
+  spawnRewardPearls(1, owner);
 }
 
-function onColumnHit(index, u, v) {
+function onColumnHit(index, u, v, owner = 0) {
   const type = COLUMN_TYPES[index];
   const scr = boardPoint(columnU(index), 0.12);
   const now = nowMs();
   // 发射的珍珠无论中哪个槽，都会落回推币区挡板，不能凭空消失
-  spawnShotPearlAtBaffle(u);
+  spawnShotPearlAtBaffle(u, owner);
   if (type === 'none') {
     spawnSparks(scr.x, scr.y, COLUMN_COL.none, 5);
     updateHUD(now);
@@ -964,7 +1042,7 @@ function onColumnHit(index, u, v) {
   if (type === 'pearl') {
     if (!state.party) lightBank('pearl');
     const n = 3 + Math.floor(rand() * 3); // 3~5
-    spawnRewardPearls(n);
+    spawnRewardPearls(n, owner);
     floatScore('+' + n + ' 珍珠', 'cyan', scr);
     spawnSparks(scr.x, scr.y, COLUMN_COL.pearl, 12);
     sound.lamp(); haptic(12);
@@ -972,12 +1050,12 @@ function onColumnHit(index, u, v) {
   } else if (type === 'ticket') {
     if (!state.party) lightBank('ticket');
     const n = 1 + Math.floor(rand() * 3); // 1~3
-    addTickets(n, scr);
+    addTickets(n, scr, false, owner);
     spawnSparks(scr.x, scr.y, COLUMN_COL.ticket, 12);
     sound.lamp(); haptic(12);
     if (!state.party) toast('彩票灯 +1 · 奖励 ' + n + ' 彩票', 'gold');
   } else {
-    const spawned = grantDragonSlot();
+    const spawned = grantDragonSlot(owner);
     if (spawned) {
       floatScore('龙珠 +1', '', scr);
       toast('龙珠槽 +1 龙珠', 'gold');
@@ -1034,9 +1112,16 @@ function addPearls(n, silent = false) {
   state.pearls = Math.max(0, state.pearls + Math.floor(n));
   if (!silent) { sound.ticket(); haptic(6); }
 }
-function addTickets(n, screen = null, silent = false) {
+function addTickets(n, screen = null, silent = false, owner = 0) {
   n = Math.max(0, Math.floor(n));
   if (n <= 0) return;
+  if (state.online) {
+    state.players[owner].tickets += n;
+    if (owner === state.localPlayer) state.tickets = state.players[owner].tickets;
+    if (screen) floatScore('+' + n, '', screen);
+    if (!silent) sound.ticket();
+    return;
+  }
   if (screen) floatScore('+' + n, '', screen);
   if (!silent) sound.ticket();
   if (state.started) {
@@ -1049,12 +1134,12 @@ function tableDragonCount() {
   for (const b of state.tableBalls) if (b.kind === 'dragon' || b.kind === 'bigDragon') n++;
   return n;
 }
-function dropPearlBurst(n = 20) {
-  spawnRewardPearls(n);
+function dropPearlBurst(n = 20, owner = 0) {
+  spawnRewardPearls(n, owner);
   const p = project(-2.0, 0.2, L.table.z0 + 0.3);
   spawnSparks(p.x, p.y, '#9ff7ff', 18);
 }
-function spawnDragonBall(count = 1) {
+function spawnDragonBall(count = 1, owner = 0) {
   let dragons = tableDragonCount();
   for (let i = 0; i < count; i++) {
     if (dragons >= 10) break;
@@ -1065,7 +1150,7 @@ function spawnDragonBall(count = 1) {
     const x = lerp(xMin, xMax, 1 / 3 + Math.random() * (2 / 3));
     const b = addTableBody('dragon', x, zz, {
       air: 0, vx: -0.25 * 3, vz: rr(0.06, 0.18) * 3,
-      pushX: -2.8, pushT: 1.0
+      pushX: -2.8, pushT: 1.0, owner
     });
     if (!b) break;
     dragons++;
@@ -1073,18 +1158,18 @@ function spawnDragonBall(count = 1) {
   sound.tone(300, 0.16, 'triangle', 0.025, 0, 520);
 }
 
-function grantDragonSlot() {
+function grantDragonSlot(owner = 0) {
   // 派对时间不再追加奖励龙珠；龙珠满 10 时同样改为混合奖励
   if (state.party || tableDragonCount() >= 10) {
     const p = 3 + Math.floor(Math.random() * 3); // 3~5
     const t = 3 + Math.floor(Math.random() * 3); // 3~5
-    spawnRewardPearls(p);
-    addTickets(t, null, true);
+    spawnRewardPearls(p, owner);
+    addTickets(t, null, true, owner);
     toast((state.party ? '派对时间 · 不追加龙珠 · ' : '龙珠已满 · ') + p + ' 珍珠 + ' + t + ' 彩票', 'gold');
     floatScore('+' + p + ' 珍珠 +' + t + ' 票', 'gold', { x: GRAV.cx, y: GRAV.rodTop - 30 });
     return false;
   }
-  spawnDragonBall(1);
+  spawnDragonBall(1, owner);
   return true;
 }
 
@@ -1109,7 +1194,7 @@ function discEntryPoint() {
   const a = Math.PI * 0.25;
   return { x: L.disc.x + Math.cos(a) * L.disc.r * 0.78, z: L.disc.z + Math.sin(a) * L.disc.r * 0.78, a };
 }
-function spawnDiscSlider(kind, pearlBonus, variant) {
+function spawnDiscSlider(kind, pearlBonus, variant, owner = 0) {
   const p = discEntryPoint();
   const dx = p.x - L.disc.x, dz = p.z - L.disc.z;
   const len = Math.hypot(dx, dz) || 1;
@@ -1119,7 +1204,7 @@ function spawnDiscSlider(kind, pearlBonus, variant) {
   const isBig = kind === 'bigDragon';
   const sp = isBig ? 3.45 * 1.6 : kind === 'dragon' ? 3.45 : 1.35;
   const b = {
-    kind, pearlBonus, variant,
+    kind, pearlBonus, variant, owner,
     x: p.x, z: p.z,
     vx: tx * sp + nx * 0.22,
     vz: tz * sp + nz * 0.22,
@@ -1149,7 +1234,7 @@ function settleSlider(b, hole) {
   hole.reserved = false;
   hole.occupied = true;
   const ball = {
-    kind: b.kind, pearlBonus: b.pearlBonus, variant: b.variant,
+    kind: b.kind, pearlBonus: b.pearlBonus, variant: b.variant, owner: b.owner || 0,
     hole, t: 0, scored: false, color: hole.color
   };
   hole.ball = ball;
@@ -1261,7 +1346,7 @@ function updateChute(dt) {
     const c = state.chuteBalls[i];
     c.t += dt;
     if (c.t >= c.dur) {
-      spawnDiscSlider(c.kind, c.pearlBonus, c.variant);
+      spawnDiscSlider(c.kind, c.pearlBonus, c.variant, c.owner || 0);
       state.chuteBalls.splice(i, 1);
     }
   }
@@ -1312,7 +1397,7 @@ function scoreDiscBall(hole, ball) {
     state.color[color] = step + 1;
     showResult((big ? '大龙珠 · ' : '') + HOLE_NAMES[color] + (big ? ' ×1.5' : ''), '+' + gain + ' 彩票');
   }
-  addTickets(gain, null, true);
+  addTickets(gain, null, true, ball.owner || 0);
   floatScore('+' + gain, color === 'purple' ? 'cyan' : '', scr);
   sound.score(); haptic(12);
   spawnSparks(scr.x, scr.y, HOLE_COL[color], 16);
@@ -1413,7 +1498,7 @@ function updateParticles(dt) {
     f.t += dt;
     if (f.t >= f.dur) {
       addTableBody('pearl', f.x, clamp(f.z, L.table.z0 + 0.15, L.table.z1 - 0.3), {
-        air: 0.1, vx: rr(-0.06, 0.06), vz: rr(0.12, 0.3)
+        air: 0.1, vx: rr(-0.06, 0.06), vz: rr(0.12, 0.3), owner: f.owner || 0
       });
       sound.drop();
       state.shotFalls.splice(i, 1);
@@ -2225,6 +2310,16 @@ function drawBigDragon(x, y, size) {
   ctx.restore();
 }
 
+function drawOwnerBall(kind, variant, owner, x, y, size) {
+  if (state.online && owner >= 0 && owner < PLAYER_COLORS.length) {
+    if (kind === 'dragon') drawSprite(sprites.ownerDragons[owner][variant % 7], x, y, size);
+    else drawSprite(sprites.ownerPearls[owner], x, y, size);
+    return;
+  }
+  if (kind === 'dragon') drawSprite(sprites.dragons[variant % 7], x, y, size);
+  else drawSprite(sprites.pearl, x, y, size);
+}
+
 function drawTableBall(b, now) {
   const air = b.air > 0 ? b.air : 0;
   const p = project(b.x, BODY_REST[b.kind] + air, b.z);
@@ -2235,8 +2330,7 @@ function drawTableBall(b, now) {
   ctx.beginPath(); ctx.ellipse(ground.x, ground.y + 2.5, b.r * S * 0.9, b.r * S * 0.48, 0, 0, TAU); ctx.fill();
   ctx.restore();
   if (b.kind === 'bigDragon') drawBigDragon(p.x, p.y, size);
-  else if (b.kind === 'dragon') drawSprite(sprites.dragons[b.variant % 7], p.x, p.y, size);
-  else drawSprite(sprites.pearl, p.x, p.y, size);
+  else drawOwnerBall(b.kind, b.variant, b.owner || 0, p.x, p.y, size);
 }
 function drawDiscBall(ball, now) {
   const q = discScreenBall(ball.hole);
@@ -2246,8 +2340,7 @@ function drawDiscBall(ball, now) {
   ctx.beginPath(); ctx.ellipse(q.x, q.y + 5, 7, 3, 0, 0, TAU); ctx.fill();
   ctx.restore();
   if (ball.kind === 'bigDragon') drawBigDragon(q.x, q.y - 2, size);
-  else if (ball.kind === 'dragon') drawSprite(sprites.dragons[ball.variant % 7], q.x, q.y - 2, size);
-  else drawSprite(sprites.pearl, q.x, q.y - 2, size);
+  else drawOwnerBall(ball.kind, ball.variant, ball.owner || 0, q.x, q.y - 2, size);
 }
 function drawChuteBall(c) {
   const t = easeOutCubic(clamp(c.t / c.dur, 0, 1));
@@ -2255,8 +2348,7 @@ function drawChuteBall(c) {
   const y = (1 - t) * (1 - t) * c.sy + 2 * (1 - t) * t * c.my + t * t * c.ey;
   const size = c.kind === 'bigDragon' ? 44 * BIG_SIZE : c.kind === 'dragon' ? 27 : 17;
   if (c.kind === 'bigDragon') drawBigDragon(x, y, size);
-  else if (c.kind === 'dragon') drawSprite(sprites.dragons[c.variant % 7], x, y, size);
-  else drawSprite(sprites.pearl, x, y, size);
+  else drawOwnerBall(c.kind, c.variant, c.owner || 0, x, y, size);
 }
 function drawObjects(now) {
   const list = [];
@@ -2288,8 +2380,7 @@ function drawObjects(now) {
       ctx.fillStyle = 'rgba(0,0,0,.25)';
       ctx.beginPath(); ctx.ellipse(item.p.x, item.p.y + 5, 8, 3.4, 0, 0, TAU); ctx.fill();
       if (sld.kind === 'bigDragon') drawBigDragon(item.p.x, item.p.y, size);
-      else if (sld.kind === 'dragon') drawSprite(sprites.dragons[sld.variant % 7], item.p.x, item.p.y, size);
-      else drawSprite(sprites.pearl, item.p.x, item.p.y, size);
+      else drawOwnerBall(sld.kind, sld.variant, sld.owner || 0, item.p.x, item.p.y, size);
       // 逆时针惯性尾迹
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const gr = ctx.createRadialGradient(item.p.x, item.p.y, 1, item.p.x, item.p.y, size * .8);
@@ -2319,7 +2410,7 @@ function drawObjects(now) {
     ctx.stroke();
     ctx.fillStyle = 'rgba(0,0,0,.22)';
     ctx.beginPath(); ctx.ellipse(x, y + 7, 5, 2.5, 0, 0, TAU); ctx.fill();
-    drawSprite(sprites.pearl, x, y, 18);
+    drawOwnerBall('pearl', 0, f.owner || 0, x, y, 18);
     ctx.restore();
   }
   // 等待入盘的球
@@ -2735,6 +2826,11 @@ function refreshUI() {
 }
 resize();
 seedTable();
+const __onlineN = parseInt(new URLSearchParams(location.search).get('online') || '0', 10);
+if (__onlineN >= 2 && __onlineN <= 4) {
+  seedOnline(__onlineN);
+  if (new URLSearchParams(location.search).get('autostart') === '1') setTimeout(() => startGame(), 60);
+}
 initDiscHoles();
 refreshUI();
 requestAnimationFrame(frame);
