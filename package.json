@@ -1,10 +1,11 @@
 {
-  "name": "donghai-longzhu",
+  "name": "donghai-longzhu-online",
   "version": "1.0.0",
   "description": "纯 Canvas 2D（无 WebGL），低内存，离线运行。源码版本 v1.2.8。",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "lan": "node server/lan-server.js",
+    "peer": "node server/peer-server.js"
   },
   "repository": {
     "type": "git",
@@ -23,5 +24,6 @@
     "peerjs": "^1.5.5",
     "peerjs-server": "^0.2.9",
     "ws": "^8.23.1"
-  }
+  },
+  "private": true
 }
