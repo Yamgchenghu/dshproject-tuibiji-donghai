@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
  const browser=await chromium.launch({executablePath:'/root/.cache/ms-playwright/chromium-1254/chrome-linux-arm64/chrome'});
  const h=await browser.newPage({viewport:{width:393,height:873}}), c=await browser.newPage({viewport:{width:393,height:873}});
  const errors=[]; h.on('pageerror',e=>errors.push('h '+e.message)); c.on('pageerror',e=>errors.push('c '+e.message));
- await h.goto('http://127.0.0.1:8790/',{waitUntil:'networkidle'}); await c.goto('http://127.0.0.1:8790/',{waitUntil:'networkidle'});
+ await h.goto('http://127.0.0.1:8790/?peerhost=127.0.0.1&peerport=9000&peerpath=/',{waitUntil:'networkidle'}); await c.goto('http://127.0.0.1:8790/?peerhost=127.0.0.1&peerport=9000&peerpath=/',{waitUntil:'networkidle'});
  await h.click('#createPeer'); await h.waitForTimeout(1200);
  const code=(await h.locator('#peerRoom').textContent()).replace(/[^\d]/g,'');
  await c.fill('#peerRoomInput',code); await c.click('#joinPeer');

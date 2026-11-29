@@ -19,7 +19,9 @@
   },
   "homepage": "https://github.com/Yamgchenghu/dshproject-tuibiji-donghai#readme",
   "dependencies": {
+    "peer": "^1.0.2",
     "peerjs": "^1.5.5",
+    "peerjs-server": "^0.2.9",
     "ws": "^8.23.1"
   }
 }

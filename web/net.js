@@ -6,6 +6,9 @@
   const id = q.get('id') || '';
   const me = Number(q.get('me') || 0);
   const isPeer = role.startsWith('peer');
+  const __q = new URLSearchParams(location.search);
+  const __peer = { host: '0.peerjs.com', port: 443, secure: true, path: '/' };
+  if (__q.get('peerhost')) { __peer.host = __q.get('peerhost'); __peer.port = Number(__q.get('peerport') || 9000); __peer.secure = __peer.port === 443; __peer.path = __q.get('peerpath') || '/'; }
   const ready = () => window.game && window.game.state;
   window.DSH_NET = { fire() {} };
   function setLocal() {
@@ -42,7 +45,7 @@
   function loadPeer(cb) {
     if (window.Peer) return cb();
     const s = document.createElement('script');
-    s.src = '/online/vendor/peerjs.min.js';
+    s.src = '/vendor/peerjs.min.js';
     s.onload = cb;
     s.onerror = () => console.error('PeerJS load failed');
     document.head.appendChild(s);
@@ -52,7 +55,7 @@
     if (role === 'peerhost') {
       let conns = new Map();
       const openHost = (attempt = 0) => {
-        const p = new Peer('dsh-tuibi-' + room, { debug: 0 });
+        const p = new Peer('dsh-tuibi-game-' + room, { debug: 0, ...__peer });
         p.on('open', () => {
           p.on('connection', (conn) => {
             conn.on('data', (d) => {
@@ -71,12 +74,14 @@
       };
       openHost();
     } else {
-      const p = new Peer({ debug: 0 });
+      const p = new Peer({ debug: 0, ...__peer });
       let conn = null;
       p.on('open', () => {
-        conn = p.connect('dsh-tuibi-' + room, { reliable: true });
-        conn.on('open', () => conn.send({ t: 'join', owner: me }));
-        conn.on('data', (d) => { if (d && d.t === 'snap' && ready()) window.game.applySnapshot(d.data); });
+        setTimeout(() => {
+          conn = p.connect('dsh-tuibi-game-' + room, { reliable: true });
+          conn.on('open', () => conn.send({ t: 'join', owner: me }));
+          conn.on('data', (d) => { if (d && d.t === 'snap' && ready()) window.game.applySnapshot(d.data); });
+        }, 500);
       });
       p.on('error', (e) => console.error('PeerJS client', e.type || e.message));
       window.DSH_NET.fire = () => { if (conn && conn.open) conn.send({ t: 'fire', owner: me }); };

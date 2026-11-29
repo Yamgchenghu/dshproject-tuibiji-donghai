@@ -4,6 +4,11 @@
     ['green', '#35d97a', '绿'], ['yellow', '#ffd84d', '黄']
   ];
   const $ = (id) => document.getElementById(id);
+  const __q = new URLSearchParams(location.search);
+  const __peer = { host: '0.peerjs.com', port: 443, secure: true, path: '/' };
+  if (__q.get('peerhost')) { __peer.host = __q.get('peerhost'); __peer.port = Number(__q.get('peerport') || 9000); __peer.secure = __peer.port === 443; __peer.path = __q.get('peerpath') || '/'; }
+  function peerQuery() { return __peer.host ? '&peerhost=' + encodeURIComponent(__peer.host) + '&peerport=' + __peer.port + '&peerpath=' + encodeURIComponent(__peer.path) : ''; }
+
   function makeColors(box, onChange) {
     box.innerHTML = '';
     let selected = 'red';
@@ -110,7 +115,7 @@
   }
   function hostPeer(code) {
     if (!window.Peer) { peerStatus('PeerJS 未加载'); return; }
-    peer = new Peer('dsh-tuibi-' + code, { debug: 0 });
+    peer = new Peer('dsh-tuibi-lobby-' + code, { debug: 0, ...__peer });
     peer.on('open', () => peerStatus('公网房间已创建，等待加入'));
     peer.on('error', (e) => peerStatus('PeerJS: ' + (e.type || e.message)));
     peer.on('connection', (conn) => {
@@ -140,7 +145,7 @@
     if (!peerHost || peerPlayers.length < 2) return;
     const msg = { t: 'start', room: peerRoom, players: peerPlayers };
     for (const c of peerConns.values()) if (c.open) c.send(msg);
-    location.href = '/game/index.html?online=' + peerPlayers.length + '&autostart=1&net=peerhost&room=' + encodeURIComponent(peerRoom) + '&me=0';
+    location.href = '/game/index.html?online=' + peerPlayers.length + '&autostart=1&net=peerhost&room=' + encodeURIComponent(peerRoom) + '&me=0' + peerQuery();
   };
   $('joinPeer').onclick = () => {
     const code = $('peerRoomInput').value.trim();
@@ -148,17 +153,17 @@
     if (!window.Peer) { peerStatus('PeerJS 未加载'); return; }
     if (peer) { try { peer.destroy(); } catch {} }
     peerRoom = code; peerHost = false;
-    peer = new Peer({ debug: 0 });
+    peer = new Peer({ debug: 0, ...__peer });
     peer.on('error', (e) => peerStatus('PeerJS: ' + (e.type || e.message)));
     peer.on('open', () => {
-      peerConn = peer.connect('dsh-tuibi-' + code, { reliable: true });
+      peerConn = peer.connect('dsh-tuibi-lobby-' + code, { reliable: true });
       peerConn.on('open', () => { peerConn.send({ t: 'join', color: peerColor() }); });
       peerConn.on('data', (d) => {
         if (!d) return;
         if (d.t === 'room') { peerPlayers = d.players || peerPlayers; peerRoomRender(); }
         if (d.t === 'start') {
           const idx = (d.players || []).findIndex(p => p.id === peer.id);
-          location.href = '/game/index.html?online=' + d.players.length + '&autostart=1&net=peerclient&room=' + encodeURIComponent(d.room) + '&me=' + Math.max(0, idx);
+          location.href = '/game/index.html?online=' + d.players.length + '&autostart=1&net=peerclient&room=' + encodeURIComponent(d.room) + '&me=' + Math.max(0, idx) + peerQuery();
         }
       });
       peerConn.on('close', () => peerStatus('与房主断开'));
