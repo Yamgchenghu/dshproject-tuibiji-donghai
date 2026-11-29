@@ -28,6 +28,8 @@
     }
     return () => selected;
   }
+  window.onHotspotReady = (o) => { $('lanStatus').textContent = '热点 ' + o.ssid + ' 密码 ' + o.password; };
+  window.onHotspotError = (e) => { $('lanStatus').textContent = e; };
   const lanColor = makeColors($('lanColors'), () => {});
   const peerColor = makeColors($('peerColors'), () => {});
 
@@ -88,7 +90,10 @@
       await ensureWs();
       ws.send(JSON.stringify({ t: 'create', color: lanColor() }));
       $('lanStatus').textContent = '已请求创建房间…';
-      if ($('hotspotToggle').checked) $('lanStatus').textContent = '已请求创建房间；无网热点需房主 APK 支持';
+      if ($('hotspotToggle').checked) {
+        if (window.Android && window.Android.startHotspot) window.Android.startHotspot();
+        else $('lanStatus').textContent = '浏览器无法开热点；请用 Android 房主 APK';
+      }
     } catch (e) { $('lanStatus').textContent = e.message; }
   };
   $('startLan').onclick = () => {

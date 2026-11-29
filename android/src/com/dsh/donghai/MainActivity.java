@@ -12,6 +12,11 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.net.wifi.WifiManager;
+import android.net.wifi.WifiConfiguration;
+import android.os.Handler;
+import android.os.Looper;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private WebView web;
@@ -111,7 +116,44 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private WifiManager.LocalOnlyHotspotReservation hotspotReservation;
     private class Bridge {
+        @JavascriptInterface
+        public void startHotspot() {
+            if (Build.VERSION.SDK_INT < 26) {
+                web.evaluateJavascript("window.onHotspotError && window.onHotspotError('Android 8.0+ required')", null);
+                return;
+            }
+            try {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                if (wm == null) return;
+                wm.startLocalOnlyHotspot(new WifiManager.LocalOnlyHotspotCallback() {
+                    @Override public void onStarted(WifiManager.LocalOnlyHotspotReservation reservation) {
+                        hotspotReservation = reservation;
+                        try {
+                            WifiConfiguration cfg = reservation.getWifiConfiguration();
+                            JSONObject o = new JSONObject();
+                            o.put("ssid", cfg.SSID);
+                            o.put("password", cfg.preSharedKey);
+                            web.evaluateJavascript("window.onHotspotReady && window.onHotspotReady(" + o.toString() + ")", null);
+                        } catch (Exception e) {
+                            web.evaluateJavascript("window.onHotspotError && window.onHotspotError('hotspot config error')", null);
+                        }
+                    }
+                    @Override public void onStopped() {}
+                    @Override public void onFailed(int reason) {
+                        web.evaluateJavascript("window.onHotspotError && window.onHotspotError('hotspot failed: " + reason + "')", null);
+                    }
+                }, new Handler(Looper.getMainLooper()));
+            } catch (Exception e) {
+                web.evaluateJavascript("window.onHotspotError && window.onHotspotError('hotspot start exception')", null);
+            }
+        }
+        @JavascriptInterface
+        public void stopHotspot() {
+            if (hotspotReservation != null) { hotspotReservation.close(); hotspotReservation = null; }
+        }
+
         @JavascriptInterface
         public void vibrate(int ms) {
             try {
